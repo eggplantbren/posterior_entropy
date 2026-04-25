@@ -27,9 +27,14 @@ def evolve(particle, logl, distance, ref_particle, ref_data, threshold=np.Inf):
 
 
 class Sampler:
-    def __init__(self, Particle):
+    def __init__(self, Particle, run_id):
+        self.run_id = run_id
+        if run_id == 0:
+            self.outfile = open("output.txt", "w")
+        else:
+            self.outfile = open("output.txt", "a")
 
-        print("Generating reference particle and dataset...",
+        print(f"Run ID {self.run_id}. Generating reference particle and dataset...",
                end="", flush=True)
         self.ref_particle = Particle()
         self.ref_data = self.ref_particle.generate_data()
@@ -62,10 +67,9 @@ class Sampler:
 
 
     def update_to_depth(self, depth):
-        self.outfile = open("output.txt", "w")
 
-        iterations = int(depth*num_particles)
-        for i in range(iterations):
+        self.iterations = int(depth*num_particles)
+        for _ in range(self.iterations):
             self.update()
 
         self.outfile.close()
@@ -75,9 +79,9 @@ class Sampler:
 
         worst = np.argmax(self.distances)
         self.threshold = self.distances[worst]
-        print(f"Iteration {self.iteration}. ", end="")
+        print(f"Run ID {self.run_id}, Iteration {self.iteration}/{self.iterations}. ", end="")
         print(f"Distance threshold = {self.threshold}", flush=True)
-        self.outfile.write(str(self.iteration) + " " \
+        self.outfile.write(str(self.run_id) + " " + str(self.iteration) + " " \
                                 + str(self.threshold) + "\n")
         self.outfile.flush()
 
