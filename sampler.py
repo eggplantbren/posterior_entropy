@@ -30,9 +30,11 @@ class Sampler:
     def __init__(self, Particle, run_id):
         self.run_id = run_id
         if run_id == 0:
-            self.outfile = open("output.txt", "w")
+            self.outfile = open("output.csv", "w")
+            self.outfile.write("run_id,iteration,depth,distance\n")
+            self.outfile.flush()
         else:
-            self.outfile = open("output.txt", "a")
+            self.outfile = open("output.csv", "a")
 
         print(f"Run ID {self.run_id}. Generating reference particle and dataset...",
                end="", flush=True)
@@ -79,10 +81,11 @@ class Sampler:
 
         worst = np.argmax(self.distances)
         self.threshold = self.distances[worst]
-        print(f"Run ID {self.run_id}, Iteration {self.iteration}/{self.iterations}. ", end="")
+        depth = self.iteration/num_particles
+        print(f"Run ID {self.run_id}, Iteration {self.iteration}/{self.iterations}. Depth = {depth} nats.")
         print(f"Distance threshold = {self.threshold}", flush=True)
-        self.outfile.write(str(self.run_id) + " " + str(self.iteration) + " " \
-                                + str(self.threshold) + "\n")
+        self.outfile.write(str(self.run_id) + "," + str(self.iteration) + "," \
+                                + str(depth) + "," + str(self.threshold) + "\n")
         self.outfile.flush()
 
         # Clone a survivor
