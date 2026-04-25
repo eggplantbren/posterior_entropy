@@ -6,4 +6,4 @@ runs = 100
 
 for run_id in range(runs):
     sampler = Sampler(example.Particle, run_id)
-    sampler.update_to_depth(20.0)
+    sampler.update_to_depth(10.0)

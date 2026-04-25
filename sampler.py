@@ -10,7 +10,7 @@ mcmc_steps = 1000
 def evolve(particle, logl, distance, ref_particle, ref_data, threshold=np.Inf):
     accepts = 0
     for _ in range(mcmc_steps):
-        proposal = copy.deepcopy(particle)
+        proposal = particle.clone()
         proposal.perturb()
         proposal_logl = proposal.log_likelihood(ref_data)
         proposal_distance = proposal.distance(ref_particle)
@@ -45,7 +45,7 @@ class Sampler:
         print("Exploring posterior...",
               end="", flush=True)
 
-        particle = copy.deepcopy(self.ref_particle)
+        particle = self.ref_particle.clone()
         logl = particle.log_likelihood(self.ref_data)
         distance = particle.distance(self.ref_particle)
 

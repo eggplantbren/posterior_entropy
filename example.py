@@ -2,7 +2,7 @@ import numpy as np
 import numpy.random as rng
 from scipy.special import gammaln
 from scipy.stats import binom
-from utils import randh
+from utils import randh_fast
 
 num_params = 1
 
@@ -15,17 +15,30 @@ class Particle:
         self.prior_transform()
 
 
+    def clone(self):
+        """
+        Clone particle without deepcopy. No need to touch this.
+        """
+        p = Particle.__new__(Particle)   # allocate without calling __init__
+        p.us = self.us.copy()
+        p.params = self.params.copy()
+        return p
+
     def perturb(self):
-        """
-        Perturb the particle in place. You shouldn't need to edit this.
-        """
-        reps = 1
+        L = len(self.us)
+
         if rng.rand() <= 0.5:
-            reps = int(len(self.us)**rng.rand())
-        which = rng.choice(len(self.us), size=reps, replace=False)
-        self.us[which] += randh(reps)
-        self.us %= 1.0
+            reps = int(L ** rng.rand())
+        else:
+            reps = 1
+
+        which = rng.choice(L, size=reps, replace=False)
+
+        steps = randh_fast(reps)
+        self.us[which] = (self.us[which] + steps) % 1.0
+
         self.prior_transform()
+
 
     def log_likelihood(self, data):
         """
