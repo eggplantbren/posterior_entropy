@@ -1,3 +1,4 @@
+import copy
 import numpy as np
 import numpy.random as rng
 from scipy.stats import t
@@ -5,62 +6,96 @@ from scipy.stats import t
 num_particles = 100
 mcmc_steps = 1000
 
-def randh(size):
-    return 10.0**(1.5 - 3.0*np.abs(t.rvs(df=2, size=size)))*rng.randn(size)
 
-def perturb_us(us):
-    """
-    Perturb some uniforms in place.
-    """
-    reps = 1
-    if rng.rand() <= 0.5:
-        reps = int(len(us)**rng.rand())
-    which = rng.choice(len(us), size=reps, replace=False)
-    us[which] += rng.rand(reps)
-    us %= 1.0
-
-
-def evolve(us, logl, model, data, threshold=np.Inf):
+def evolve(particle, logl, distance, ref_particle, ref_data, threshold=np.Inf):
+    accepts = 0
     for _ in range(mcmc_steps):
-        proposal = us.copy()
-        perturb_us(proposal)
-        proposal_logl = model.log_likelihood(model.prior_transform(proposal),
-                                             data)
+        proposal = copy.deepcopy(particle)
+        proposal.perturb()
+        proposal_logl = proposal.log_likelihood(ref_data)
+        proposal_distance = proposal.distance(ref_particle)
         loga = proposal_logl - logl
         if loga >= 0.0:
             loga = 0.0
-        if rng.rand() <= np.exp(loga):
-            us = proposal
+        if rng.rand() <= np.exp(loga) \
+             and proposal_distance < threshold:
+            particle = proposal
             logl = proposal_logl
-    return [us, logl]
+            distance = proposal_distance
+            accepts += 1
+    return [particle, logl, distance, accepts]
 
 
 class Sampler:
-    def __init__(self, model):
-        self.model = model
+    def __init__(self, Particle):
 
         print("Generating reference particle and dataset...",
                end="", flush=True)
-        self.ref_particle = rng.rand(self.model.num_params)
-        self.ref_data = model.generate_data(self.ref_particle)
+        self.ref_particle = Particle()
+        self.ref_data = self.ref_particle.generate_data()
         print("done.", flush=True)
 
-        print("Generating and evolving initial particle: ",
+        print("Exploring posterior...",
               end="", flush=True)
-        particle = rng.rand(self.model.num_params)
-        logl = model.log_likelihood(model.prior_transform(particle),
-                                    self.ref_data)
 
-        particles = [particle]
-        for i in range(num_particles-1):
-            particle, logl = evolve(particle, logl,
-                                    self.model, self.ref_data)
-            particles.append(particle)
-        distances = [self.model.distance(self.ref_particle,
-                                         p) for p in particles]
-        print("done.", flush=True)
+        particle = copy.deepcopy(self.ref_particle)
+        logl = particle.log_likelihood(self.ref_data)
+        distance = particle.distance(self.ref_particle)
+
+        self.particles = []
+        self.logls = []
+        self.distances = []
+        total_accepts = 0
+        for i in range(num_particles):
+            particle, logl, distance, accepts = evolve(particle, logl, distance,
+                                             self.ref_particle, self.ref_data)
+            total_accepts += accepts
+            self.particles.append(particle)
+            self.logls.append(logl)
+            self.distances.append(distance)
+        self.distances = [p.distance(self.ref_particle) for p in self.particles]
+        self.iteration = 0
+
+        acceptance_rate = total_accepts/(num_particles*mcmc_steps)
+        print(f"done. Acceptance rate = {acceptance_rate}.\n",
+              flush=True)
+
+
+    def update_to_depth(self, depth):
+        self.outfile = open("output.txt", "w")
+
+        iterations = int(depth*num_particles)
+        for i in range(iterations):
+            self.update()
+
+        self.outfile.close()
 
     def update(self):
-        self.threshold = np.max(distances)
-        print(self.threshold)
+        self.iteration += 1
+
+        worst = np.argmax(self.distances)
+        self.threshold = self.distances[worst]
+        print(f"Iteration {self.iteration}. ", end="")
+        print(f"Distance threshold = {self.threshold}", flush=True)
+        self.outfile.write(str(self.iteration) + " " \
+                                + str(self.threshold) + "\n")
+        self.outfile.flush()
+
+        # Clone a survivor
+        if num_particles > 1:
+            while True:
+                clone = rng.randint(num_particles)
+                if clone != worst:
+                    break
+            self.particles[worst] = self.particles[clone]
+            self.logls[worst]     = self.logls[clone]
+            self.distances[worst] = self.distances[clone]
+
+        # Do MCMC
+        print(f"Generating replacement particle...", flush=True, end="")
+        self.particles[worst], self.logls[worst], self.distances[worst], accepts \
+            = evolve(self.particles[worst], self.logls[worst], self.distances[worst],
+                     self.ref_particle, self.ref_data, self.threshold)
+        self.distances[worst] = self.particles[worst].distance(self.ref_particle)
+        print(f"done. Acceptance rate = {accepts}/{mcmc_steps}.\n", flush=True)
 
